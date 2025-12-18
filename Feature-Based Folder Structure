@@ -1,0 +1,307 @@
+Feature-Based Folder Structure
+What is it?
+A feature-based structure organizes code by business features/domains rather than by technical types. Instead of grouping all components together, you group everything related to a specific feature.
+Why use it?
+
+Scalability: Easy to add/remove entire features
+Team collaboration: Different teams can work on different features without conflicts
+Code locality: Everything related to a feature is in one place
+Easier maintenance: Changes to a feature are isolated
+
+Structure Comparison:
+❌ Type-based (Poor for scaling)
+src/
+  components/
+    UserCard.jsx
+    ProductCard.jsx
+    OrderCard.jsx
+  hooks/
+    useUser.js
+    useProduct.js
+  services/
+    userService.js
+    productService.js
+
+✅ Feature-based (Better)
+src/
+  features/
+    users/
+      components/
+        UserCard.jsx
+        UserList.jsx
+      hooks/
+        useUser.js
+      services/
+        user.service.js
+      constants/
+        user.constants.js
+      index.js  // barrel file
+    products/
+      components/
+      hooks/
+      services/
+      index.js
+  shared/
+    components/  // truly reusable components
+      Button.jsx
+      Modal.jsx
+    hooks/
+    utils/
+Best Practices:
+
+Keep feature folders self-contained
+Use shared/ only for truly reusable code
+Each feature should be deletable without breaking others
+Limit cross-feature dependencies
+
+Separation of Concerns (UI, Logic, Services)
+Core Principle: Each part of your code should have ONE clear responsibility.
+Three Layers:
+
+UI Layer (Components)
+
+Concerned with HOW things look
+Handles user interactions
+Minimal business logic
+
+
+
+jsx   // ✅ Good: UI component focused on rendering
+   function UserCard({ user, onEdit }) {
+     return (
+       <div className="user-card">
+         <h3>{user.name}</h3>
+         <p>{user.email}</p>
+         <button onClick={() => onEdit(user.id)}>Edit</button>
+       </div>
+     );
+   }
+
+Logic Layer (Hooks/Utils)
+
+Business logic
+State management
+Data transformation
+
+
+
+jsx   // ✅ Good: Custom hook handles logic
+   function useUserManagement() {
+     const [users, setUsers] = useState([]);
+     const [loading, setLoading] = useState(false);
+     
+     const fetchUsers = async () => {
+       setLoading(true);
+       try {
+         const data = await userService.getAll();
+         setUsers(data);
+       } catch (error) {
+         console.error(error);
+       } finally {
+         setLoading(false);
+       }
+     };
+     
+     const deleteUser = async (id) => {
+       await userService.delete(id);
+       setUsers(users.filter(u => u.id !== id));
+     };
+     
+     return { users, loading, fetchUsers, deleteUser };
+   }
+
+Service Layer
+
+API calls
+Data fetching
+External integrations
+
+
+
+javascript   // ✅ Good: Service handles API communication
+   // user.service.js
+   const API_BASE = '/api/users';
+   
+   export const userService = {
+     getAll: async () => {
+       const response = await fetch(API_BASE);
+       return response.json();
+     },
+     
+     getById: async (id) => {
+       const response = await fetch(`${API_BASE}/${id}`);
+       return response.json();
+     },
+     
+     create: async (userData) => {
+       const response = await fetch(API_BASE, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(userData)
+       });
+       return response.json();
+     },
+     
+     delete: async (id) => {
+       await fetch(`${API_BASE}/${id}`, { method: 'DELETE' });
+     }
+   };
+```
+
+**Why Separate?**
+- **Testability**: Each layer can be tested independently
+- **Reusability**: Logic can be reused across components
+- **Maintainability**: Changes in one layer don't affect others
+- **Clear responsibilities**: Easier to understand and debug
+
+---
+
+### Reusable vs Feature-Specific Components
+
+**Decision Framework:**
+```
+Is this component used in 3+ places? ──Yes──> Shared component
+         │
+        No
+         │
+Does it have generic functionality? ──Yes──> Shared component
+         │
+        No
+         │
+    Feature-specific component
+Reusable Components (shared/components/)
+
+Generic, no business logic
+Configurable through props
+No feature-specific styling or behavior
+Examples: Button, Input, Modal, Card, Dropdown
+
+jsx// ✅ Reusable Button
+function Button({ 
+  children, 
+  variant = 'primary', 
+  size = 'md', 
+  onClick, 
+  disabled 
+}) {
+  const baseClass = 'btn';
+  const variantClass = `btn-${variant}`;
+  const sizeClass = `btn-${size}`;
+  
+  return (
+    <button
+      className={`${baseClass} ${variantClass} ${sizeClass}`}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
+}
+Feature-Specific Components (features/users/components/)
+
+Contains domain logic
+Uses reusable components
+Feature-specific styling/behavior
+Examples: UserCard, ProductTable, OrderSummary
+
+jsx// ✅ Feature-specific UserCard
+import { Button } from '@/shared/components';
+
+function UserCard({ user, onEdit, onDelete }) {
+  const isActive = user.status === 'active';
+  
+  return (
+    <div className="user-card">
+      <div className="user-card__header">
+        <h3>{user.name}</h3>
+        <span className={`badge ${isActive ? 'badge-success' : 'badge-danger'}`}>
+          {user.status}
+        </span>
+      </div>
+      <div className="user-card__body">
+        <p>{user.email}</p>
+        <p>{user.role}</p>
+      </div>
+      <div className="user-card__actions">
+        <Button variant="secondary" onClick={() => onEdit(user.id)}>
+          Edit
+        </Button>
+        <Button variant="danger" onClick={() => onDelete(user.id)}>
+          Delete
+        </Button>
+      </div>
+    </div>
+  );
+}
+Common Mistake to Avoid:
+jsx// ❌ Bad: Making everything "reusable" too early
+// This is actually feature-specific but forced into shared/
+function UserProductOrderCard({ type, data, onAction }) {
+  // Complex logic to handle all cases
+  // This is NOT reusable, it's just confusing
+}
+```
+
+---
+
+### Barrel Files (index.js Pattern)
+
+**What is a Barrel File?**
+A file that re-exports multiple modules from a directory, creating a single entry point.
+
+**Purpose:**
+- Cleaner imports
+- Single source of truth for what's public
+- Easy to refactor internal structure
+
+**Example Structure:**
+```
+features/users/
+  components/
+    UserCard.jsx
+    UserList.jsx
+    UserDetails.jsx
+    internal/
+      UserAvatar.jsx  // Internal component
+  hooks/
+    useUser.js
+    useUserForm.js
+  services/
+    user.service.js
+  constants/
+    user.constants.js
+  index.js  // Barrel file
+Barrel File Content:
+javascript// features/users/index.js
+
+// Components
+export { UserCard } from './components/UserCard';
+export { UserList } from './components/UserList';
+export { UserDetails } from './components/UserDetails';
+// Note: UserAvatar is NOT exported (internal use only)
+
+// Hooks
+export { useUser } from './hooks/useUser';
+export { useUserForm } from './hooks/useUserForm';
+
+// Services
+export { userService } from './services/user.service';
+
+// Constants
+export * from './constants/user.constants';
+Usage:
+jsx// ❌ Without barrel file (verbose)
+import { UserCard } from '../../features/users/components/UserCard';
+import { UserList } from '../../features/users/components/UserList';
+import { useUser } from '../../features/users/hooks/useUser';
+import { userService } from '../../features/users/services/user.service';
+
+// ✅ With barrel file (clean)
+import { UserCard, UserList, useUser, userService } from '@/features/users';
+Best Practices:
+
+Don't export everything blindly
+Only export the "public API" of your feature
+Keep internal components/utils private
+Use path aliases (@/features) for cleaner imports
